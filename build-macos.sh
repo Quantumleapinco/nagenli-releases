@@ -151,7 +151,6 @@ sed -i '' 's/-lstdc++/-lc++/g' "$PREFIX"/lib/pkgconfig/*.pc
 
 echo "== ffmpeg"
 unpack "FFmpeg-${FFMPEG_VERSION}-source.tar.gz"
-echo "$FFMPEG_VERSION" > VERSION # the version it says, as the Windows and Linux builds do (the tarball has no .git)
 ./configure --prefix="$PREFIX/ffmpeg" --arch="$ARCH" --cc=clang --cxx=clang++ \
   --pkg-config=pkg-config --pkg-config-flags=--static \
   --extra-cflags="-mmacosx-version-min=11.0 -I$PREFIX/include" \
