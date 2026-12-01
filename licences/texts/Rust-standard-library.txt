@@ -1,0 +1,6 @@
+The Rust standard library (std, core, alloc and the rest of the Rust project's runtime), built into every Rust
+program, is Copyright The Rust Project Developers and licensed under the MIT licence or the Apache License 2.0
+(MIT.txt, Apache-2.0.txt), at your option. https://github.com/rust-lang/rust
+
+The Linux builds are static (the musl targets): they also hold musl, the C library, licensed under the MIT
+licence (musl-COPYRIGHT.txt).

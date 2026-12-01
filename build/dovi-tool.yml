@@ -1,0 +1,173 @@
+# Builds dovi_tool (https://github.com/quietvoid/dovi_tool, MIT) from its source, for the systems Nagenli runs on, and
+# gathers the licences of everything built into it. The results are kept as artifacts of the run; nothing is published
+# from here. Nagenli runs dovi_tool as a separate program to turn Dolby Vision profile 7 into profile 8.1 as it streams.
+#
+# The source is the release tarball of dovi_tool's tag (checked against its SHA-256), with one small patch of ours
+# (dovi-build/nagenli-pipe-output.patch: an output that is a Windows named pipe is opened as it is, not created and
+# truncated). It is built without its default "system-font" feature, as dovi_tool's own Linux releases are: that one
+# pulls in crates under the MPL-2.0 (dwrote, option-ext) and the system's font libraries; "internal-font" draws plots
+# with a font built into the program instead (Noto Sans, SIL Open Font License 1.1). Every crate must be under a
+# permissive licence (dovi-build/licences.py), or the build stops.
+name: dovi_tool
+
+on:
+  push:
+    branches: [dovi-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOVI_VERSION: "2.3.4"
+  DOVI_SHA256: "15b5cb68b3598e51ca968316443c9fb9597b6230e9d692cb4e641d54505a97ec"
+  RUST_VERSION: "1.100.1"
+  FEATURES: "--no-default-features --features internal-font"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            folder: win64
+            exe: dovi_tool.exe
+            rustflags: "-C target-feature=+crt-static"
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            folder: linux64
+            exe: dovi_tool
+            rustflags: ""
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            folder: linuxarm64
+            exe: dovi_tool
+            rustflags: ""
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            folder: macos-arm64
+            exe: dovi_tool
+            rustflags: ""
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            folder: macos-x64
+            exe: dovi_tool
+            rustflags: ""
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      RUSTFLAGS: ${{ matrix.rustflags }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Source
+        run: |
+          curl -sSfL -o "dovi_tool-$DOVI_VERSION.tar.gz" "https://github.com/quietvoid/dovi_tool/archive/refs/tags/$DOVI_VERSION.tar.gz"
+          got=$(python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "dovi_tool-$DOVI_VERSION.tar.gz")
+          echo "SHA-256: $got"
+          test "$got" = "$DOVI_SHA256"
+          # Unpacked outside this repository's checkout: dovi_tool's build script asks git for a version, and would
+          # otherwise take this repository's commit for it instead of its own version.
+          cp "dovi_tool-$DOVI_VERSION.tar.gz" "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          tar xzf "dovi_tool-$DOVI_VERSION.tar.gz"
+          cd "dovi_tool-$DOVI_VERSION"
+          git apply --ignore-whitespace -p1 "$GITHUB_WORKSPACE/dovi-build/nagenli-pipe-output.patch"
+          grep -n "fn create_output" src/dovi/general_read_write.rs
+
+      - name: Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --target "${{ matrix.target }}"
+          rustup default "$RUST_VERSION"
+          rustc --version; cargo --version
+
+      - name: Build
+        working-directory: ${{ runner.temp }}/dovi_tool-${{ env.DOVI_VERSION }}
+        run: |
+          cargo build --release --locked $FEATURES --target "${{ matrix.target }}"
+          ls -l "target/${{ matrix.target }}/release/${{ matrix.exe }}"
+
+      - name: Test
+        working-directory: ${{ runner.temp }}/dovi_tool-${{ env.DOVI_VERSION }}
+        run: |
+          set -x
+          D="target/${{ matrix.target }}/release/${{ matrix.exe }}"
+          "$D" --version
+          test "$("$D" --version | tr -d '\r')" = "dovi_tool $DOVI_VERSION"
+          # Profile 7 (base layer, enhancement layer and RPU in one bitstream) to 8.1, from a file and from standard input.
+          "$D" -m 2 convert --discard assets/hevc_tests/regular_start_code_4_muxed_el.hevc -o out81.hevc
+          cat assets/hevc_tests/regular_start_code_4_muxed_el.hevc | "$D" -m 2 convert --discard - -o out81-stdin.hevc
+          cmp out81.hevc out81-stdin.hevc
+          "$D" extract-rpu out81.hevc -o out81.rpu
+          "$D" info -i out81.rpu -f 0 | tee info.json
+          grep -q '"dovi_profile": 8' info.json
+          if [ "${{ runner.os }}" = Linux ]; then file "$D"; ! ldd "$D" 2>/dev/null | grep -q '=>'; fi
+          if [ "${{ runner.os }}" = macOS ]; then otool -L "$D"; vtool -show-build "$D" | grep -E 'minos|platform' || true; fi
+          if [ "${{ runner.os }}" = Windows ]; then objdump -p "$D" | grep -i 'DLL Name' || true; fi
+
+      - name: Pack
+        run: |
+          python dovi-build/pack.py "$RUNNER_TEMP/dovi_tool-$DOVI_VERSION/target/${{ matrix.target }}/release/${{ matrix.exe }}"             "$RUNNER_TEMP/dovi_tool-$DOVI_VERSION/LICENSE" "out/${{ matrix.folder }}/dovi_tool.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.folder }}
+          path: out/${{ matrix.folder }}/dovi_tool.zip
+          if-no-files-found: error
+
+  licences:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Source
+        run: |
+          curl -sSfL -o "dovi_tool-$DOVI_VERSION.tar.gz" "https://github.com/quietvoid/dovi_tool/archive/refs/tags/$DOVI_VERSION.tar.gz"
+          echo "$DOVI_SHA256  dovi_tool-$DOVI_VERSION.tar.gz" | sha256sum -c
+          tar xzf "dovi_tool-$DOVI_VERSION.tar.gz"
+          (cd "dovi_tool-$DOVI_VERSION" && git apply -p1 ../dovi-build/nagenli-pipe-output.patch)
+
+      - name: Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+
+      - name: Licences
+        working-directory: dovi_tool-${{ env.DOVI_VERSION }}
+        run: |
+          cargo fetch --locked
+          metas=""
+          for t in x86_64-pc-windows-msvc x86_64-unknown-linux-musl aarch64-unknown-linux-musl aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo metadata --format-version 1 --locked $FEATURES --filter-platform "$t" > "../meta-$t.json"
+            metas="$metas ../meta-$t.json"
+          done
+          python3 ../dovi-build/licences.py ../out/licences $metas
+          # dovi_tool itself, and what is not a crate: the font built into it, and the full texts of MIT and Apache-2.0
+          # (for a crate that ships no licence file).
+          cp LICENSE ../out/licences/dovi_tool-LICENSE.txt
+          mkdir -p ../out/licences/texts
+          cp ../dovi-build/texts/* ../out/licences/texts/
+
+      - name: Release files
+        run: |
+          mkdir -p out/source
+          cp "dovi_tool-$DOVI_VERSION.tar.gz" out/source/
+          cp dovi-build/nagenli-pipe-output.patch out/source/
+          ls -R out | head -50
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: licences-and-source
+          path: out/
+          if-no-files-found: error

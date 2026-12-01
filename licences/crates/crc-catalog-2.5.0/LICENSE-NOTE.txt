@@ -1,0 +1,1 @@
+The crate crc-catalog 2.5.0 ships no licence file. It is licensed MIT OR Apache-2.0 (its Cargo.toml); the texts of those licences are in ../../texts/.
