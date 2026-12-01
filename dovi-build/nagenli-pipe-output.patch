@@ -1,0 +1,53 @@
+--- a/src/dovi/general_read_write.rs
++++ b/src/dovi/general_read_write.rs
+@@ -63,6 +63,17 @@
+ struct DoviProcessorState {
+     found_rpu: bool,
+     found_el: bool,
++}
++
++/// Opens an output file. A Windows named pipe (`\\.\pipe\...`) is opened as it is, without being created or
++/// truncated, which a pipe does not allow (File::create fails on one: "The parameter is incorrect"), so that another
++/// program can read the output as it is written. (Nagenli's build only: not in dovi_tool itself.)
++fn create_output<P: AsRef<Path>>(path: P) -> std::io::Result<File> {
++    let path = path.as_ref();
++    if path.to_str().is_some_and(|s| s.starts_with(r"\\.\pipe\")) {
++        return std::fs::OpenOptions::new().write(true).open(path);
++    }
++    File::create(path)
+ }
+ 
+ impl DoviWriter {
+@@ -76,28 +87,28 @@
+         let bl_writer = bl_out.map(|bl_out| {
+             BufWriter::with_capacity(
+                 chunk_size,
+-                File::create(bl_out).expect("Can't create file for BL"),
++                create_output(bl_out).expect("Can't create file for BL"),
+             )
+         });
+ 
+         let el_writer = el_out.map(|el_out| {
+             BufWriter::with_capacity(
+                 chunk_size,
+-                File::create(el_out).expect("Can't create file for EL"),
++                create_output(el_out).expect("Can't create file for EL"),
+             )
+         });
+ 
+         let rpu_writer = rpu_out.map(|rpu_out| {
+             BufWriter::with_capacity(
+                 chunk_size,
+-                File::create(rpu_out).expect("Can't create file for RPU"),
++                create_output(rpu_out).expect("Can't create file for RPU"),
+             )
+         });
+ 
+         let sl_writer = single_layer_out.map(|single_layer_out| {
+             BufWriter::with_capacity(
+                 chunk_size,
+-                File::create(single_layer_out).expect("Can't create file for SL output"),
++                create_output(single_layer_out).expect("Can't create file for SL output"),
+             )
+         });
+ 
