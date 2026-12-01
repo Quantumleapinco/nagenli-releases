@@ -76,9 +76,13 @@ jobs:
           got=$(python -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "dovi_tool-$DOVI_VERSION.tar.gz")
           echo "SHA-256: $got"
           test "$got" = "$DOVI_SHA256"
+          # Unpacked outside this repository's checkout: dovi_tool's build script asks git for a version, and would
+          # otherwise take this repository's commit for it instead of its own version.
+          cp "dovi_tool-$DOVI_VERSION.tar.gz" "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
           tar xzf "dovi_tool-$DOVI_VERSION.tar.gz"
           cd "dovi_tool-$DOVI_VERSION"
-          git apply --ignore-whitespace -p1 ../dovi-build/nagenli-pipe-output.patch
+          git apply --ignore-whitespace -p1 "$GITHUB_WORKSPACE/dovi-build/nagenli-pipe-output.patch"
           grep -n "fn create_output" src/dovi/general_read_write.rs
 
       - name: Rust
@@ -88,17 +92,18 @@ jobs:
           rustc --version; cargo --version
 
       - name: Build
-        working-directory: dovi_tool-${{ env.DOVI_VERSION }}
+        working-directory: ${{ runner.temp }}/dovi_tool-${{ env.DOVI_VERSION }}
         run: |
           cargo build --release --locked $FEATURES --target "${{ matrix.target }}"
           ls -l "target/${{ matrix.target }}/release/${{ matrix.exe }}"
 
       - name: Test
-        working-directory: dovi_tool-${{ env.DOVI_VERSION }}
+        working-directory: ${{ runner.temp }}/dovi_tool-${{ env.DOVI_VERSION }}
         run: |
           set -x
           D="target/${{ matrix.target }}/release/${{ matrix.exe }}"
           "$D" --version
+          test "$("$D" --version | tr -d '\r')" = "dovi_tool $DOVI_VERSION"
           # Profile 7 (base layer, enhancement layer and RPU in one bitstream) to 8.1, from a file and from standard input.
           "$D" -m 2 convert --discard assets/hevc_tests/regular_start_code_4_muxed_el.hevc -o out81.hevc
           cat assets/hevc_tests/regular_start_code_4_muxed_el.hevc | "$D" -m 2 convert --discard - -o out81-stdin.hevc
@@ -112,7 +117,7 @@ jobs:
 
       - name: Pack
         run: |
-          python dovi-build/pack.py "dovi_tool-$DOVI_VERSION/target/${{ matrix.target }}/release/${{ matrix.exe }}"             "dovi_tool-$DOVI_VERSION/LICENSE" "out/${{ matrix.folder }}/dovi_tool.zip"
+          python dovi-build/pack.py "$RUNNER_TEMP/dovi_tool-$DOVI_VERSION/target/${{ matrix.target }}/release/${{ matrix.exe }}"             "$RUNNER_TEMP/dovi_tool-$DOVI_VERSION/LICENSE" "out/${{ matrix.folder }}/dovi_tool.zip"
 
       - uses: actions/upload-artifact@v4
         with:
