@@ -1,0 +1,47 @@
+{
+  "version": "2026.12.18.2348",
+  "expires": 1802822016,
+  "files": {
+    "Nagenli-Setup.exe": {
+      "size": 40329216,
+      "sha256": "b7b0b63d501fb0811aef534d2b7f137a75efdd36c656b76b265ba005a3b455c6"
+    },
+    "Nagenli-TV-Kit.zip": {
+      "size": 2104253,
+      "sha256": "2b6abf093d0a90cf37eccb76e7c470999ca7e1084c38209a94eb6bc0dcb182eb"
+    },
+    "Nagenli.apk": {
+      "size": 25595036,
+      "sha256": "254a1edde971d4ab251e58225dc0fc9b716f72f1e1fba129a281667ad4ad0713",
+      "code": 506869
+    },
+    "Nagenli.ipk": {
+      "size": 102430,
+      "sha256": "9965ff9dd5dbd4e1483cf0de3796fa723251bf11f29332ab9166d68402064c86"
+    },
+    "Nagenli.wgt": {
+      "size": 188308,
+      "sha256": "233719c8c5f06cf6cceadfe6367f0ac4525238bfc5e910297d114cf897d0de41"
+    },
+    "nagenli-linux-amd64": {
+      "size": 39718776,
+      "sha256": "2c9e3bf57e42280efbb7cd731849695e329d312140307c854c9833cf4d35ff5c"
+    },
+    "nagenli-linux-arm64": {
+      "size": 37879348,
+      "sha256": "d5b5e0202ce55a15c1e50b61f0194194279f85ecda4c9c76edff32031582291d"
+    },
+    "nagenli-mac-amd64": {
+      "size": 40259696,
+      "sha256": "b330c7953ba40a583a475a0ad36b952fdf25afe446592fe58f7dbc5d8e4672ce"
+    },
+    "nagenli-mac-arm64": {
+      "size": 38773698,
+      "sha256": "60978c09429ef4de22e5c6e7e327853f15013ead2446992932f177a1483eac5f"
+    },
+    "nagenli.exe": {
+      "size": 40329216,
+      "sha256": "b7b0b63d501fb0811aef534d2b7f137a75efdd36c656b76b265ba005a3b455c6"
+    }
+  }
+}
